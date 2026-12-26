@@ -29,7 +29,7 @@ Place cursors inside string literals, then run **Quote Switcher: Cycle Quotes**.
 
 The extension ignores comments, regex literals, unsafe templates, malformed strings, and selections that cross literal boundaries. It has no telemetry, network access, filesystem access, or stored document content.
 
-More details: [product contract](docs/PDR.md) · [compatibility](docs/compatibility.md) · [security](docs/security-review.md)
+More details: [compatibility](docs/compatibility.md) · [security](SECURITY.md)
 
 ---
 

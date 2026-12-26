@@ -29,4 +29,4 @@ Every successful conversion must pass `decode(original) === decode(result)`. The
 
 Add a minimal regression fixture when changing scanner or escape behavior. Keep the property seed fixed unless a captured failing seed becomes a named regression case.
 
-See [ADR 0001](adr/0001-bounded-literal-scanner.md), [security review](security-review.md), and [publishing](publishing.md).
+See [ADR 0001](adr/0001-bounded-literal-scanner.md) and [publishing](publishing.md).
