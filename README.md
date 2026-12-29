@@ -5,6 +5,8 @@
 
 **Change quote style without changing the represented string value.**
 
+[Try the interactive demo](https://quote-switcher.gvaste.dev/)
+
 <p align="center">
   <a href="https://github.com/gvastethecreator/vscode-quote-switcher/releases"><img alt="Release" src="https://shieldcn.dev/github/gvastethecreator/vscode-quote-switcher/release.png?size=xs&color=111111" /></a>
   <a href="https://marketplace.visualstudio.com/items?itemName=gvastethecreator.quote-switcher"><img alt="VS Code Marketplace" src="https://shieldcn.dev/badge/vscode-marketplace-abcde3.png?size=xs&logo=ri%3ATbBrandVscode&color=111111" /></a>

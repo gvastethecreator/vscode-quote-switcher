@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [0.2.0] - 2026-12-29
 
 - If several selections fail, choose Show Issues on the warning. Pick a reason to jump to that location. The whole edit stays unchanged.
 - Updated the extension icon to match the Color My Workspaces palette.
