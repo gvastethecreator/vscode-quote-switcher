@@ -53,13 +53,15 @@ export function cycleLiteral(
   if (order.length === 0) return { ok: false, reason: "no-safe-target" };
   const current = order.indexOf(literal.delimiter);
   const start = current === -1 ? 0 : current + 1;
+  let refusal: TransformResult = { ok: false, reason: "no-safe-target" };
   for (let attempt = 0; attempt < order.length; attempt += 1) {
     const target = order[(start + attempt) % order.length];
     if (target === literal.delimiter) continue;
     const transformed = transformLiteral(literal, target);
     if (transformed.ok) return transformed;
+    refusal = transformed;
   }
-  return { ok: false, reason: "no-safe-target" };
+  return refusal;
 }
 
 function decodeGenerated(text: string, target: QuoteKind, original: LocatedLiteral) {

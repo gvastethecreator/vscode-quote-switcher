@@ -25,6 +25,8 @@
 
 ## Use
 
+If several selections fail, choose **Show Issues** on the warning. Pick a reason to jump to that location. The whole edit stays unchanged.
+
 Place cursors inside string literals, then run **Quote Switcher: Cycle Quotes**. Direct conversion commands are also available from the Command Palette.
 
 The extension ignores comments, regex literals, unsafe templates, malformed strings, and selections that cross literal boundaries. It has no telemetry, network access, filesystem access, or stored document content.

@@ -11,8 +11,8 @@ test("collects cursors and selections, including literal boundaries", () => {
     { anchor: source.indexOf("one") + 1, active: source.indexOf("one") + 1 },
     { anchor: literals[1].range.start, active: literals[1].range.end },
   ]);
-  assert.equal(result.ok, true);
-  if (result.ok) assert.deepEqual(result.targets.map((target) => target.literal.rawBody), ["one", "two"]);
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.targets.map((target) => target.literal.rawBody), ["one", "two"]);
 });
 
 test("deduplicates cursors on one literal", () => {
@@ -24,16 +24,16 @@ test("deduplicates cursors on one literal", () => {
     { anchor: start + 2, active: start + 2 },
     { anchor: literals[0].range.end, active: literals[0].range.end },
   ]);
-  assert.equal(result.ok, true);
-  if (result.ok) assert.deepEqual(result.targets[0].selectionIndexes, [0, 1, 2]);
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.targets[0].selectionIndexes, [0, 1, 2]);
 });
 
 test("rejects selections crossing literal boundaries", () => {
   const source = `const value = "inside";`;
   const literals = scanLiterals(source, "javascript");
   assert.deepEqual(
-    collectLiteralTargets(literals, [{ anchor: literals[0].range.start - 1, active: literals[0].range.end }]),
-    { ok: false, reason: "selection-crosses-boundary", selectionIndex: 0, offset: literals[0].range.start - 1 },
+    collectLiteralTargets(literals, [{ anchor: literals[0].range.start - 1, active: literals[0].range.end }]).issues,
+    [{ reason: "selection-crosses-boundary", selectionIndex: 0, offset: literals[0].range.start - 1 }],
   );
 });
 
@@ -41,12 +41,16 @@ test("range conversion selects complete literals and rejects a cut boundary atom
   const source = `const a = "one"; const b = 'two';`;
   const literals = scanLiterals(source, "javascript");
   const selected = collectLiteralTargets(literals, [{ anchor: source.length, active: 0 }], true);
-  assert.equal(selected.ok, true);
-  if (selected.ok) assert.deepEqual(selected.targets.map((target) => target.literal.rawBody), ["one", "two"]);
+  assert.deepEqual(selected.issues, []);
+  assert.deepEqual(selected.targets.map((target) => target.literal.rawBody), ["one", "two"]);
   assert.deepEqual(collectLiteralTargets(literals, [
     { anchor: 0, active: literals[0].range.end },
     { anchor: literals[1].range.start + 1, active: source.length },
-  ], true), { ok: false, reason: "selection-crosses-boundary", selectionIndex: 1, offset: literals[1].range.start + 1 });
+    { anchor: 1, active: 1 },
+  ], true).issues, [
+    { reason: "selection-crosses-boundary", selectionIndex: 1, offset: literals[1].range.start + 1 },
+    { reason: "no-literal", selectionIndex: 2, offset: 1 },
+  ]);
 });
 
 test("selects the nested literal rather than an active outer template", () => {
@@ -54,8 +58,8 @@ test("selects the nested literal rather than an active outer template", () => {
   const literals = scanLiterals(source, "javascript");
   const offset = source.indexOf("inner") + 1;
   const result = collectLiteralTargets(literals, [{ anchor: offset, active: offset }]);
-  assert.equal(result.ok, true);
-  if (result.ok) assert.equal(result.targets[0].literal.rawBody, "inner");
+  assert.deepEqual(result.issues, []);
+  assert.equal(result.targets[0].literal.rawBody, "inner");
 });
 
 test("maps anchors and active positions across ordered edits", () => {

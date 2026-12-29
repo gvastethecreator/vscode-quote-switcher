@@ -71,9 +71,16 @@ export interface LiteralTarget {
   readonly selectionIndexes: readonly number[];
 }
 
-export type TargetCollectionResult =
-  | { readonly ok: true; readonly targets: readonly LiteralTarget[] }
-  | { readonly ok: false; readonly reason: TransformRejection; readonly selectionIndex: number; readonly offset: number };
+export interface QuoteIssue {
+  readonly reason: TransformRejection;
+  readonly selectionIndex: number;
+  readonly offset: number;
+}
+
+export interface TargetCollectionResult {
+  readonly targets: readonly LiteralTarget[];
+  readonly issues: readonly QuoteIssue[];
+}
 
 export interface PlannedEdit {
   readonly range: OffsetRange;

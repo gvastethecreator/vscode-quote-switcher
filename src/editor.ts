@@ -3,6 +3,7 @@ import { type QuoteCommand } from "./commands.ts";
 import { normalizeQuoteOrder } from "./core/configuration.ts";
 import {
   type PlannedEdit,
+  type QuoteIssue,
   type TransformRejection,
   isSupportedLanguageId,
 } from "./core/model.ts";
@@ -16,34 +17,34 @@ const MAX_SELECTION_COUNT = 4_096;
 
 export async function runQuoteCommand(command: QuoteCommand, args: readonly unknown[], completeRanges = false): Promise<void> {
   if (args.length !== 0) {
-    await warn("invalid-command-arguments");
+    warn("invalid-command-arguments");
     return;
   }
 
   const editor = vscode.window.activeTextEditor;
   if (!editor) {
-    await warn("no-literal");
+    warn("no-literal");
     return;
   }
   const { document } = editor;
   if (!isSupportedLanguageId(document.languageId)) {
-    await warn("unsupported-language");
+    warn("unsupported-language");
     return;
   }
   if (editor.selections.length > MAX_SELECTION_COUNT) {
-    await warn("too-many-selections");
+    warn("too-many-selections");
     return;
   }
 
   const source = document.getText();
   if (source.length > MAX_DOCUMENT_LENGTH) {
-    await warn("document-too-large");
+    warn("document-too-large");
     return;
   }
 
   const scan = scanLiteralsBounded(source, document.languageId, MAX_LITERAL_COUNT);
   if (scan.truncated) {
-    await warn("document-too-complex");
+    warn("document-too-complex");
     return;
   }
   const originalSelections = editor.selections.map((selection) => ({
@@ -51,10 +52,7 @@ export async function runQuoteCommand(command: QuoteCommand, args: readonly unkn
     active: document.offsetAt(selection.active),
   }));
   const collected = collectLiteralTargets(scan.literals, originalSelections, completeRanges);
-  if (!collected.ok) {
-    warn(collected.reason, document.positionAt(collected.offset), collected.selectionIndex);
-    return;
-  }
+  const issues = [...collected.issues];
 
   const order = command.kind === "cycle"
     ? readQuoteOrder(document.languageId, document.uri)
@@ -65,8 +63,8 @@ export async function runQuoteCommand(command: QuoteCommand, args: readonly unkn
       ? cycleLiteral(literal, order ?? [])
       : transformLiteral(literal, command.target);
     if (!transformed.ok) {
-      warn(transformed.reason, document.positionAt(literal.range.start), selectionIndexes[0]);
-      return;
+      issues.push({ reason: transformed.reason, offset: literal.range.start, selectionIndex: selectionIndexes[0] });
+      continue;
     }
     if (transformed.changed) {
       edits.push({
@@ -77,6 +75,10 @@ export async function runQuoteCommand(command: QuoteCommand, args: readonly unkn
     }
   }
 
+  if (issues.length) {
+    void explainIssues(editor, issues);
+    return;
+  }
   if (edits.length === 0) return;
   edits.sort((left, right) => left.range.start - right.range.start);
   const applied = await editor.edit(
@@ -111,27 +113,54 @@ function readQuoteOrder(languageId: "javascript" | "typescript" | "json" | "json
   return normalizeQuoteOrder(configured);
 }
 
-function warn(reason: TransformRejection, position?: vscode.Position, selectionIndex?: number): void {
-  const message: Record<TransformRejection, string> = {
-    "no-literal": "Place every cursor or selection inside a supported string literal.",
-    "selection-crosses-boundary": "A selection crosses a string literal boundary.",
-    "unsupported-language": "Quote Switcher supports JavaScript, TypeScript, JSON, and JSON with Comments.",
-    "unsupported-target": "JSON strings must use double quotes.",
-    "malformed-literal": "Quote Switcher cannot safely transform an incomplete or malformed literal.",
-    "unsafe-escape": "Quote Switcher cannot prove this escape sequence is safe to transform.",
-    "active-interpolation": "Template literals with active substitutions are left unchanged.",
-    "tagged-template": "Tagged template literals are left unchanged.",
-    "directive-semantics": "This string may be a directive and is left unchanged.",
-    "template-position": "A template literal is not allowed in this position.",
-    "overlapping-targets": "Selected string literals overlap and cannot be edited safely.",
-    "no-safe-target": "No alternate quote style is safe for every selected literal.",
-    "document-too-large": "Quote Switcher supports up to 8,388,608 UTF-16 code units per document.",
-    "document-too-complex": "This document contains too many string literals to transform safely.",
-    "too-many-selections": "Quote Switcher supports up to 4,096 cursors or selections at once.",
-    "invalid-command-arguments": "Quote Switcher commands do not accept arguments.",
+const messages: Record<TransformRejection, string> = {
+  "no-literal": "Place every cursor or selection inside a supported string literal.",
+  "selection-crosses-boundary": "A selection crosses a string literal boundary.",
+  "unsupported-language": "Quote Switcher supports JavaScript, TypeScript, JSON, and JSON with Comments.",
+  "unsupported-target": "JSON strings must use double quotes.",
+  "malformed-literal": "Quote Switcher cannot safely transform an incomplete or malformed literal.",
+  "unsafe-escape": "Quote Switcher cannot prove this escape sequence is safe to transform.",
+  "active-interpolation": "Template literals with active substitutions are left unchanged.",
+  "tagged-template": "Tagged template literals are left unchanged.",
+  "directive-semantics": "This string may be a directive and is left unchanged.",
+  "template-position": "A template literal is not allowed in this position.",
+  "overlapping-targets": "Selected string literals overlap and cannot be edited safely.",
+  "no-safe-target": "No alternate quote style is safe for every selected literal.",
+  "document-too-large": "Quote Switcher supports up to 8,388,608 UTF-16 code units per document.",
+  "document-too-complex": "This document contains too many string literals to transform safely.",
+  "too-many-selections": "Quote Switcher supports up to 4,096 cursors or selections at once.",
+  "invalid-command-arguments": "Quote Switcher commands do not accept arguments.",
+};
+
+function warn(reason: TransformRejection): void {
+  void vscode.window.showWarningMessage(messages[reason]);
+}
+
+async function explainIssues(editor: vscode.TextEditor, issues: QuoteIssue[]): Promise<void> {
+  const { document } = editor;
+  const version = document.version;
+  const location = (issue: QuoteIssue) => {
+    const pos = document.positionAt(issue.offset);
+    return `Selection ${issue.selectionIndex + 1}, line ${pos.line + 1}, column ${pos.character + 1}`;
   };
-  const location = position ? ` Selection ${(selectionIndex ?? 0) + 1}, line ${position.line + 1}, column ${position.character + 1}.` : "";
-  void vscode.window.showWarningMessage(`${message[reason]}${location}`);
+  issues.sort((a, b) => a.selectionIndex - b.selectionIndex || a.offset - b.offset);
+  const first = issues[0];
+  const summary = `${messages[first.reason]} ${location(first)}.`;
+  if (issues.length === 1) {
+    void vscode.window.showWarningMessage(summary);
+    return;
+  }
+  const current = () => !document.isClosed && document.version === version && vscode.window.activeTextEditor === editor;
+  const action = `Show ${issues.length} Issues`;
+  if (await vscode.window.showWarningMessage(summary, action) !== action || !current()) return;
+  const choice = await vscode.window.showQuickPick(
+    issues.map(issue => ({ label: location(issue), detail: messages[issue.reason], offset: issue.offset })),
+    { title: "Quote Switcher · No changes made", placeHolder: "Go to a selection", matchOnDetail: true },
+  );
+  if (!choice || !current()) return;
+  const position = document.positionAt(choice.offset);
+  editor.selection = new vscode.Selection(position, position);
+  editor.revealRange(editor.selection, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
 }
 
 export async function convertSelectedLiterals(): Promise<void> {

@@ -3,6 +3,7 @@ import {
   type LocatedLiteral,
   type OffsetSelection,
   type TargetCollectionResult,
+  type QuoteIssue,
 } from "./model.ts";
 
 export function collectLiteralTargets(
@@ -10,6 +11,7 @@ export function collectLiteralTargets(
   selections: readonly OffsetSelection[],
   completeRanges = false,
 ): TargetCollectionResult {
+  const issues: QuoteIssue[] = [];
   const targetIndexes = new Map<string, { literal: LocatedLiteral; selectionIndexes: number[] }>();
 
   for (let selectionIndex = 0; selectionIndex < selections.length; selectionIndex += 1) {
@@ -22,18 +24,15 @@ export function collectLiteralTargets(
     const selected = completeRanges
       ? literals.filter((item) => item.range.start < end && start < item.range.end)
       : literal ? [literal] : [];
-    if (completeRanges && selected.some((item) => item.range.start < start || item.range.end > end)) {
-      return { ok: false, reason: "selection-crosses-boundary", selectionIndex, offset: start };
-    }
     if (selected.length === 0 || (completeRanges && start === end)) {
-      return {
-        ok: false,
-        reason: start === end ? "no-literal" : "selection-crosses-boundary",
-        selectionIndex,
-        offset: start,
-      };
+      issues.push({ reason: start === end ? "no-literal" : "selection-crosses-boundary", selectionIndex, offset: start });
+      continue;
+    }
+    if (completeRanges && selected.some((item) => item.range.start < start || item.range.end > end)) {
+      issues.push({ reason: "selection-crosses-boundary", selectionIndex, offset: start });
     }
     for (const target of selected) {
+      if (completeRanges && (target.range.start < start || target.range.end > end)) continue;
       const key = `${target.range.start}:${target.range.end}`;
       const existing = targetIndexes.get(key);
       if (existing) existing.selectionIndexes.push(selectionIndex);
@@ -46,10 +45,10 @@ export function collectLiteralTargets(
     .map(({ literal, selectionIndexes }) => ({ literal, selectionIndexes }));
   for (let index = 1; index < targets.length; index += 1) {
     if (targets[index].literal.range.start < targets[index - 1].literal.range.end) {
-      return { ok: false, reason: "overlapping-targets", selectionIndex: targets[index].selectionIndexes[0], offset: targets[index].literal.range.start };
+      issues.push({ reason: "overlapping-targets", selectionIndex: targets[index].selectionIndexes[0], offset: targets[index].literal.range.start });
     }
   }
-  return { ok: true, targets };
+  return { targets, issues };
 }
 
 function locateAtCursor(literals: readonly LocatedLiteral[], offset: number): LocatedLiteral | undefined {

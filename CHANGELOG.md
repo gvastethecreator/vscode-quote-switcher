@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- If several selections fail, choose Show Issues on the warning. Pick a reason to jump to that location. The whole edit stays unchanged.
+- Updated the extension icon to match the Color My Workspaces palette.
+
 ## [0.1.1] - 2026-10-26
 
 - Refreshed README screenshots from the packaged extension running in stable VS Code.

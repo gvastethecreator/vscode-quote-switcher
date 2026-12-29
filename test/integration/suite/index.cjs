@@ -104,6 +104,32 @@ async function run() {
     assert.equal(ranges.document.getText(), `const a = "one"; const b = 'two';`, "Unsafe range changed part of the document.");
     assert.match(refusal, /Selection 1, line 1, column 1/);
     assert.equal(refusal.includes("two"), false);
+
+    const originalText = ranges.document.getText();
+    const second = originalText.indexOf("const b");
+    ranges.selections = [0, second].map(offset => {
+      const position = ranges.document.positionAt(offset);
+      return new vscode.Selection(position, position);
+    });
+    let offered;
+    let issues;
+    vscode.window.showWarningMessage = async (_message, action) => {
+      offered = action;
+      return action;
+    };
+    vscode.window.showQuickPick = async items => {
+      issues = items;
+      return items[1];
+    };
+    await vscode.commands.executeCommand("quoteSwitcher.convertToSingle");
+    assert.equal(offered, "Show 2 Issues");
+    assert.equal(issues.length, 2);
+    assert.match(issues[1].label, /Selection 2, line 1/);
+    assert.ok(issues.every(item => item.detail));
+    assert.equal(JSON.stringify(issues).includes("two"), false);
+    assert.equal(ranges.document.getText(), originalText);
+    assert.equal(ranges.selections.length, 1);
+    assert.equal(ranges.document.offsetAt(ranges.selection.active), second);
   } finally {
     vscode.window.showQuickPick = originalPicker;
     vscode.window.showWarningMessage = originalWarning;
